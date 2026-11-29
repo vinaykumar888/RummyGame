@@ -113,6 +113,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a
 const isJ=c=>c.r===0||c.r===G.wild;
 const pts=c=>isJ(c)?0:(c.r>10||c.r===1?10:c.r);
 const label=c=>c.r?RK[c.r]+SU[c.s]:'Joker';
+const resultCardLabel=c=>isJ(c)?'Joker':label(c);
 const sortH=h=>h.sort((a,b)=>a.s-b.s||a.r-b.r);
 
 function meld(cs){
@@ -249,7 +250,13 @@ function push(){
 }
 function endRound(w){
   G.over=true;
-  const rows=G.hands.map((h,i)=>{const s=solve(h),pt=i===w?0:G.dropped[i]?G.dropPts[i]:Math.min(80,s.hasPure?s.dw:s.total);total[i]+=pt;return{i,pt,cards:h.map(label).join(' '),dropLabel:G.dropped[i]?(pt===20?'Early drop · before first draw':'Mid-round drop · after drawing'):''};});
+  const rows=G.hands.map((h,i)=>{
+    const s=solve(h),seqs=s.groups.map(meld).filter(g=>g&&g.t==='seq');
+    const handPoints=s.hasPure&&seqs.length>=2?s.dw:s.total;
+    const pt=i===w?0:G.dropped[i]?G.dropPts[i]:Math.min(80,handPoints);
+    total[i]+=pt;
+    return{i,pt,cards:h.map(resultCardLabel).join(' '),dropLabel:G.dropped[i]?(pt===20?'Early drop · before first draw':'Mid-round drop · after drawing'):''};
+  });
   hist.push(rows.map(r=>r.pt));const done=total.some(t=>t>=LIMIT);G.res={w,rows,done,champ:done?total.indexOf(Math.min(...total)):-1};push();
 }
 function cardH(c,extra=''){

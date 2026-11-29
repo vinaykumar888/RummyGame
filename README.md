@@ -21,3 +21,6 @@ The free Render service may sleep when idle; its first request can take about a 
 
 ## Dropping from a round
 On your turn, choose **Early drop · +20** before drawing your first card, or **Mid-round drop · +40** after your first draw. A dropped player sits out the rest of that round; the other players continue, and the drop penalty is recorded in the round results.
+
+## Hand scoring
+A hand must contain a pure sequence and a second sequence to score only unmatched cards. If either sequence is missing, the full hand is scored (up to 80 points). Printed jokers and wild-rank cards count as zero and are shown as **Joker** in the round results.
