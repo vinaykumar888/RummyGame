@@ -40,6 +40,7 @@ button{background:#f5c542;color:#222;border:0;border-radius:8px;padding:9px 16px
 button:disabled{opacity:.4;cursor:not-allowed}
 button.alt{background:#2a6b53;color:#fff}
 #bdrop{display:block;width:min(100%,220px);margin:7px auto 0;background:#762c38;color:#fff;border:1px solid #d87c85;padding:8px 12px}
+#bdrop[hidden]{display:none}
 #bdrop span,#bdrop small{display:block}
 #bdrop small{font-size:11px;font-weight:500;margin-top:1px;opacity:.85}
 .wrow{display:grid;grid-template-columns:78px 1fr 40px;gap:6px;align-items:center;margin:7px 0;font-size:13px}
@@ -291,7 +292,7 @@ function render(v){
   const midDrop=mine&&v.hasDrawn[v.me];
   $('#dropCost').textContent=midDrop?'Mid-round drop · +40':'Early drop · +20';
   $('#dropHint').textContent=midDrop?'After your first draw':'Before your first draw';
-  $('#bdrop').hidden=false;
+  $('#bdrop').hidden=!mine;
   $('#bdrop').disabled=!mine;
   $('#msg').textContent=v.over?'Round over':ownDropped?'You dropped for this round. Watch the remaining players.':mine?((v.last?v.last+' — ':'')+(v.phase==='draw'?'Your turn: draw from the stock or discard pile.':'Select a card to discard (double-click), or Declare if your hand is complete.')):(v.last||`${v.names[v.turn]} is playing…`);
 
