@@ -94,7 +94,7 @@ button.alt{background:#2a6b53;color:#fff}
 
     <h3 style="margin-top:16px">🏆 Score sheet · elimination at 200</h3><div id="sc"></div>
     <button class="alt" id="reset" style="margin-top:12px;padding:6px 10px;font-size:12px">New game</button>
-    <p class="help"><b>How to play (Indian Rummy, 13 cards):</b> Draw from the stock or the discard pile, then discard one card. Declare when all 13 cards form valid groups with at least one <b>pure sequence</b> (no jokers) plus a second sequence; the rest can be sets or sequences. Jokers (🃏 and the <b>W</b> cards of the wild rank) replace any card. Your hand is auto‑grouped to show your best melds. Click a card to select it, double‑click to discard.</p>
+    <p class="help"><b>How to play (Indian Rummy, 13 cards):</b> Draw from the stock or the discard pile, then discard one card. Declare when all 13 cards form valid groups with at least one <b>pure sequence</b> (no jokers) plus a second sequence; the rest can be sets or sequences. Jokers (🃏 and the <b>W</b> cards of the wild rank) replace any card. Your hand is auto‑grouped to show your best melds. Click a card to select it, double-click to discard. <b>Scoring:</b> without a pure sequence, count every non-joker; with only one pure sequence, exclude that sequence; with both required sequences, exclude them and natural melds, but spare jokers do not create additional scoring melds.</p>
   </aside>
 </div>
 <div id="res" hidden><div id="resbox"></div></div>
@@ -167,10 +167,69 @@ function solve(cs){
   cache.set(key,res);return res;
 }
 
+function naturalAdjacency(cards){
+  const natural=cards.filter(c=>!isJ(c));let adjacent=0;
+  for(let a=0;a<natural.length;a++)for(let b=a+1;b<natural.length;b++){
+    if(natural[a].s===natural[b].s&&[1,12].includes(Math.abs(natural[a].r-natural[b].r)))adjacent++;
+  }
+  return adjacent;
+}
+
+function longestPureSequence(h){
+  let best=[];
+  for(let suit=0;suit<4;suit++)for(const aceHigh of[false,true]){
+    const ranks=new Map();
+    h.filter(c=>!isJ(c)&&c.s===suit).forEach(c=>{
+      const rank=aceHigh&&c.r===1?14:c.r;
+      if(!ranks.has(rank))ranks.set(rank,c);
+    });
+    for(const start of ranks.keys()){
+      const run=[];
+      for(let rank=start;ranks.has(rank);rank++)run.push(ranks.get(rank));
+      if(run.length>best.length)best=run;
+    }
+  }
+  return best.length>=3?best:[];
+}
+
+function secondSequence(h,pureSeq){
+  const remaining=h.filter(c=>!pureSeq.includes(c));
+  for(let size=3;size<=remaining.length;size++){
+    let best=null,bestNatural=-1,bestAdjacent=-1;
+    function choose(start,picked){
+      if(picked.length===size){
+        const m=meld(picked);
+        if(!m||m.t!=='seq')return;
+        const natural=picked.filter(c=>!isJ(c)).length,adjacent=naturalAdjacency(picked);
+        if(natural>bestNatural||natural===bestNatural&&adjacent>bestAdjacent){
+          best=picked.slice();bestNatural=natural;bestAdjacent=adjacent;
+        }
+        return;
+      }
+      for(let i=start;i<=remaining.length-(size-picked.length);i++){
+        picked.push(remaining[i]);choose(i+1,picked);picked.pop();
+      }
+    }
+    choose(0,[]);
+    if(best)return best;
+  }
+  return null;
+}
+
 function handPenalty(h,s=solve(h)){
+  const pureSeq=longestPureSequence(h);
+  if(!pureSeq.length)return Math.min(80,s.total);
   const seqs=s.groups.filter(g=>meld(g).t==='seq');
-  const pureSeq=seqs.find(g=>meld(g).pure);
-  const points=!pureSeq?s.total:seqs.length>=2?s.dw:h.reduce((sum,c)=>sum+(pureSeq.includes(c)?0:pts(c)),0);
+  if(seqs.length<2)return Math.min(80,h.reduce((sum,c)=>sum+(!pureSeq.includes(c)?pts(c):0),0));
+  const secondSeq=secondSequence(h,pureSeq);
+  if(!secondSeq)return Math.min(80,h.reduce((sum,c)=>sum+(!pureSeq.includes(c)?pts(c):0),0));
+  const excluded=new Set(pureSeq.map(c=>c.id));
+  secondSeq.forEach(c=>excluded.add(c.id));
+  s.groups.forEach(g=>{
+    if(g.some(isJ))return;
+    if(meld(g))g.forEach(c=>excluded.add(c.id));
+  });
+  const points=h.reduce((sum,c)=>sum+(!isJ(c)&&!excluded.has(c.id)?pts(c):0),0);
   return Math.min(80,points);
 }
 
