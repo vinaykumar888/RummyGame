@@ -52,6 +52,7 @@ button.alt{background:#2a6b53;color:#fff}
 .rr{padding:8px 0;border-bottom:1px solid #fff2;font-size:13px}
 .rr.win{color:#3ddc97;font-weight:700}
 @media(max-width:820px){#app{grid-template-columns:1fr}main{border-radius:50px;padding:14px;border-width:10px}.mid{grid-template-columns:auto 1fr auto}.mid .bot{padding:6px}.card{width:46px;height:68px}.card b{font-size:18px}.card i{font-size:20px}}
+.extras{display:flex;justify-content:center;gap:12px}
 </style>
 </head>
 <body>
@@ -59,6 +60,7 @@ button.alt{background:#2a6b53;color:#fff}
   <main>
     <div id="b2" class="bot"></div>
     <div class="mid"><div id="b1" class="bot"></div><div id="ctr"></div><div id="b3" class="bot"></div></div>
+    <div class="extras"><div id="b4" class="bot" hidden></div><div id="b5" class="bot" hidden></div></div>
     <div id="me">
       <div id="msg"></div><div id="info"></div>
       <div id="hand"></div>
@@ -69,7 +71,7 @@ button.alt{background:#2a6b53;color:#fff}
     </div>
   </main>
   <aside>
-    <h3>👥 Play with friends</h3><div class="btns" style="justify-content:flex-start;margin:0 0 8px"><button class="alt" id="mk">Create room</button><button class="alt" id="jn">Join room</button></div><div id="room" class="help"></div>
+    <h3>👥 Play with friends</h3><label for="roomPlayers">Players in room (including host)</label> <select id="roomPlayers"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select><div class="btns" style="justify-content:flex-start;margin:0 0 8px"><button class="alt" id="mk">Create room</button><button class="alt" id="jn">Join room</button></div><div id="room" class="help"></div>
 
     <h3 style="margin-top:16px">🏆 Score sheet · game to 200</h3><div id="sc"></div>
     <button class="alt" id="reset" style="margin-top:12px;padding:6px 10px;font-size:12px">New game</button>
@@ -84,10 +86,11 @@ const escHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const SU='♠♥♦♣', RK=' A23456789'.split('').concat(['10','J','Q','K']);
 const names=['You','Bot Arjun','Bot Meera','Bot Ravi'];
 const LIMIT=200;
-function newGame(){total=[0,0,0,0];hist=[];round=0;newRound();}
+function newGame(){total=Array(playerCount).fill(0);hist=[];round=0;newRound();}
 const scoreTable=v=>`<table class="st"><tr><th>Round</th>${v.names.map(n=>`<th>${escHtml(n.replace('Bot ',''))}</th>`).join('')}</tr>${v.hist.map((r,k)=>`<tr><td>${k+1}</td>${r.map(p=>`<td>${p}</td>`).join('')}</tr>`).join('')}<tr class="tt"><td>Total</td>${v.total.map(t=>`<td class="${t>=LIMIT?'out':t>=LIMIT*.75?'warn':''}">${t}</td>`).join('')}</tr></table><div class="help">The game ends when someone reaches ${LIMIT} points. Lowest total wins.</div>`;
 let G,round=0,total=[0,0,0,0],hist=[],sel=null,cache=new Map(),me=0,net=null,V=null,lastRound=-1;
-const seats=[null,null,null,null],defNames=names.slice(),isHuman=s=>s===0||!!seats[s],isHost=()=>!net||net.host;
+let playerCount=4,roomStarted=false,startingRoom=false,hostEvents=null;
+const seats=[null,null,null,null],isHuman=s=>s===0||!!seats[s],isHost=()=>!net||net.host;
 
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
 const isJ=c=>c.r===0||c.r===G.wild;
@@ -158,9 +161,9 @@ function newRound(){
   const deck=[]; let id=0;
   for(let k=0;k<2;k++)for(let s=0;s<4;s++)for(let r=1;r<=13;r++)deck.push({id:id++,r,s});
   deck.push({id:id++,r:0,s:4},{id:id++,r:0,s:4}); shuffle(deck);
-  const hands=[0,1,2,3].map(()=>deck.splice(0,13));
+  const hands=Array.from({length:playerCount},()=>deck.splice(0,13));
   let cut=deck.pop(); while(cut.r===0){deck.unshift(cut);cut=deck.pop();}
-  G={hands,stock:deck,disc:[deck.pop()],wild:cut.r,cut,turn:round%4,phase:'draw',over:false,last:''};
+  G={hands,stock:deck,disc:[deck.pop()],wild:cut.r,cut,turn:round%playerCount,phase:'draw',over:false,last:''};
   G.hands.forEach(sortH);
   $('#res').hidden=true; round++;
   step();
@@ -189,7 +192,7 @@ function botPlay(i){if((net&&!net.host)||G.over||G.turn!==i||isHuman(i))return;
   const b=bestDiscard(h), [c]=h.splice(b.i,1); G.disc.push(c);
   if(b.raw===0)return endRound(i);
   G.last=`${names[i]} took from ${src==='disc'?'discard pile':'stock'} and threw ${label(c)}`;
-  G.turn=(i+1)%4; step();
+  G.turn=(i+1)%G.hands.length; step();
 }
 
 function note(s,t){if(s===0)$('#msg').textContent=t;else send(seats[s].id,{t:'note',text:t});}
@@ -201,7 +204,7 @@ function act(s,a,x){
     draw(s,x);G.phase='disc';
   }else if(G.phase==='disc'){
     const i=h.findIndex(c=>c.id===x); if(i<0)return;
-    if(a==='disc'){const [c]=h.splice(i,1);G.disc.push(c);G.last=`${names[s]} threw ${label(c)}`;G.turn=(s+1)%4;return step();}
+    if(a==='disc'){const [c]=h.splice(i,1);G.disc.push(c);G.last=`${names[s]} threw ${label(c)}`;G.turn=(s+1)%G.hands.length;return step();}
     if(a==='dec'){
       if(solve(h.filter((_,j)=>j!==i)).cost===0){const [c]=h.splice(i,1);G.disc.push(c);return endRound(s);}
       push();return note(s,'❌ Not valid yet: you need a pure sequence, a second sequence, and every other card in a set or sequence.');
@@ -209,11 +212,11 @@ function act(s,a,x){
   }
   push();
 }
-function viewFor(s,wc){return{t:'view',me:s,round,hands:G.hands.map(h=>h.length),my:G.hands[s],disc:G.disc[G.disc.length-1]||null,stock:G.stock.length,wild:G.wild,cut:G.cut,turn:G.turn,phase:G.phase,names,over:G.over,wc,total,hist,last:G.last,res:G.over?G.res:null};}
+function viewFor(s,wc){return{t:'view',me:s,round,hands:G.hands.map(h=>h.length),my:G.hands[s],disc:G.disc[G.disc.length-1]||null,stock:G.stock.length,wild:G.wild,cut:G.cut,turn:G.turn,phase:G.phase,names:names.map((n,i)=>i===s?'You':n),over:G.over,wc,total,hist,last:G.last,res:G.over?G.res:null};}
 function push(){
   const wc=[];
   render(viewFor(0,wc));
-  seats.forEach((p,s)=>{if(p)send(p.id,viewFor(s,wc));});
+  seats.forEach((p,s)=>{if(s>0&&p)send(p.id,viewFor(s,wc));});
 }
 function endRound(w){
   G.over=true;
@@ -235,11 +238,14 @@ function winChances(){
 
 function render(v){
   me=v.me;V=v;
-  [1,2,3].forEach(k=>{
-    const s=(v.me+k)%4,e=$('#b'+k);
+  for(let k=1;k<=5;k++){
+    const e=$('#b'+k);
+    e.hidden=k>=v.names.length;
+    if(e.hidden){e.innerHTML='';continue;}
+    const s=(v.me+k)%v.names.length;
     e.className='bot'+(v.turn===s&&!v.over?' act':'');
-    e.innerHTML=`<div class="av">${['🧑','🦊','🐯','🐼'][s]}</div><div><b>${escHtml(v.names[s])}</b> · <small>${v.hands[s]} cards</small></div><div class="backs">${'<span></span>'.repeat(v.hands[s])}</div>`;
-  });
+    e.innerHTML=`<div class="av">${['🧑','🦊','🐯','🐼','🐸','🦁'][s]}</div><div><b>${escHtml(v.names[s])}</b> · <small>${v.hands[s]} cards</small></div><div class="backs">${'<span></span>'.repeat(v.hands[s])}</div>`;
+  }
   const top=v.disc;
   $('#ctr').innerHTML=
     `<div><div class="card back" id="stock"><b>${v.stock}</b></div><div class="lbl">Stock</div></div>`+
@@ -274,29 +280,68 @@ const needServer=()=>{if(location.protocol==='file:'){alert('Room codes need the
 
 async function hostRoom(){
   if(needServer()||(net&&net.host))return;
-  const r=await post('/create',{}).catch(()=>null);
+  const selected=Number($('#roomPlayers').value);
+  const r=await post('/create',{players:selected}).catch(()=>null);
   if(!r||!r.code||!r.token){alert('Could not reach the room server. It may be starting up; wait a minute and try again.');return;}
   net={code:r.code,id:'h',token:r.token,host:true};
-  new EventSource(apiUrl(`/events?code=${encodeURIComponent(r.code)}&id=h&token=${encodeURIComponent(r.token)}`)).onmessage=e=>{
+  playerCount=selected;roomStarted=false;startingRoom=false;
+  seats.splice(0,seats.length,...Array(playerCount).fill(null));seats[0]={id:'h',name:'Host'};
+  G.over=true;
+  showLobby();
+  hostEvents=new EventSource(apiUrl(`/events?code=${encodeURIComponent(r.code)}&id=h&token=${encodeURIComponent(r.token)}`));
+  hostEvents.onmessage=e=>{
     const m=JSON.parse(e.data);
     if(m.t==='join'){
-      const s=[1,2,3].find(x=>!seats[x]);
-      if(!s)return send(m.from,{t:'note',text:'That room is full.'});
+      if(roomStarted)return;
+      const s=seats.findIndex((p,i)=>i>0&&!p);
+      if(s<0)return send(m.from,{t:'note',text:'That room is full.'});
       seats[s]={id:m.from,name:m.name};names[s]=m.name;
-      if(G.turn===s&&!G.over)G.phase='draw';
-      push();
+      updateLobby();
+      if(seats.every(Boolean))beginRoom();
     }else if(m.t==='leave'){
       const s=seats.findIndex(p=>p&&p.id===m.from); if(s<1)return;
-      seats[s]=null;names[s]=defNames[s];
-      if(G.turn===s&&!G.over){const h=G.hands[s];if(h.length>13){const b=bestDiscard(h);G.disc.push(h.splice(b.i,1)[0]);G.turn=(s+1)%4;}step();}
-      else push();
+      if(roomStarted){
+        alert('A player left. This no-bot room is closing.');
+        hostEvents.close();
+        setTimeout(()=>location.href=location.pathname,3500);
+        return;
+      }
+      seats[s]=null;names[s]='';
+      updateLobby();
     }else if(m.t==='act'){
       const s=seats.findIndex(p=>p&&p.id===m.from); if(s>0)act(s,m.a,m.x);
     }
   };
   const shareTarget=API_BASE?'this same game link':'the Wi‑Fi address printed in your terminal (e.g. http://192.168.x.x:3000)';
-  $('#room').innerHTML=`Room code<br><b style="font-size:26px;letter-spacing:4px;color:#f5c542">${r.code}</b><br>Friends open <b>${shareTarget}</b>, press <b>Join room</b> and enter this code. Up to 3 friends take over the bot seats.`;
-  $('#mk').disabled=true;
+  $('#room').innerHTML=`Room code<br><b style="font-size:26px;letter-spacing:4px;color:#f5c542">${r.code}</b><br>Friends open <b>${shareTarget}</b> and join. No bots; play starts when all ${playerCount} players have joined.`;
+  $('#mk').disabled=true;$('#jn').hidden=true;$('#roomPlayers').disabled=true;$('#reset').hidden=true;
+  updateLobby();
+}
+
+function showLobby(){
+  for(let k=1;k<=5;k++){const e=$('#b'+k);e.hidden=true;e.innerHTML='';}
+  $('#ctr').innerHTML='';$('#hand').innerHTML='';$('#info').textContent='';$('#sc').innerHTML='';
+  $('#res').hidden=true;$('#bd').disabled=true;$('#bdec').disabled=true;
+  $('#msg').textContent='Waiting for players…';
+}
+
+function updateLobby(){
+  const joined=seats.filter(Boolean).length;
+  $('#msg').textContent=`Room lobby: ${joined} of ${playerCount} players joined.`;
+  seats.forEach((p,s)=>{if(s>0&&p)send(p.id,{t:'lobby',joined,total:playerCount});});
+}
+
+async function beginRoom(){
+  if(startingRoom||roomStarted||!seats.every(Boolean))return;
+  startingRoom=true;
+  const result=await post('/start',{code:net.code,token:net.token}).catch(()=>null);
+  startingRoom=false;
+  if(!result||!result.ok){updateLobby();$('#msg').textContent=result&&result.err?result.err:'Could not start the room. Please retry.';return;}
+  roomStarted=true;
+  names.splice(0,names.length,...seats.map(p=>p.name));
+  playerCount=seats.length;
+  newGame();
+  $('#room').textContent=`Game in progress with ${playerCount} players.`;
 }
 
 async function joinRoom(code){
@@ -306,16 +351,18 @@ async function joinRoom(code){
   const joined=await post('/join',{code,name}).catch(()=>null);
   if(!joined||!joined.id||!joined.token){alert(joined&&joined.err?joined.err:'Could not connect to the room server. Try again shortly.');return;}
   const id=joined.id;
-  net={code,id,token:joined.token,host:false}; G={wild:0};
+  net={code,id,token:joined.token,host:false}; G={wild:0};playerCount=joined.maxPlayers;
+  showLobby();
   const es=new EventSource(apiUrl(`/events?code=${encodeURIComponent(code)}&id=${encodeURIComponent(id)}&token=${encodeURIComponent(joined.token)}`));
   es.onerror=()=>{if(!V)alert('Could not connect to the room. Check the code and try again.');};
   es.onmessage=e=>{
     const m=JSON.parse(e.data);
-    if(m.t==='view'){if(m.round!==lastRound){cache.clear();lastRound=m.round;sel=null;}G={wild:m.wild};render(m);$('#room').textContent='Connected to room '+code;}
+    if(m.t==='view'){if(m.round!==lastRound){cache.clear();lastRound=m.round;sel=null;}roomStarted=true;G={wild:m.wild};render(m);$('#room').textContent='Connected to room '+code;}
+    else if(m.t==='lobby'&&!roomStarted)$('#room').textContent=`Waiting for players: ${m.joined} of ${m.total} joined.`;
     else if(m.t==='note')$('#msg').textContent=m.text;
     else if(m.t==='closed'){alert('The host closed the room.');setTimeout(()=>location.href=location.pathname,3500);}
   };
-  $('#reset').hidden=true;$('#mk').hidden=true;$('#jn').hidden=true;$('#msg').textContent='Joining room…';
+  $('#reset').hidden=true;$('#mk').hidden=true;$('#jn').hidden=true;$('#roomPlayers').hidden=true;$('#msg').textContent='Joining room…';
 }
 
 // ---------- input ----------

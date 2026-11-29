@@ -90,9 +90,14 @@ http.createServer((req, res) => {
       try { j = JSON.parse(b || '{}'); } catch (e) { return out(res, {err: 'Invalid JSON body.'}, 400); }
       if (!j || typeof j !== 'object' || Array.isArray(j)) return out(res, {err: 'Invalid request body.'}, 400);
       if (u.pathname === '/create') {
+        if (!Number.isSafeInteger(j.players) || j.players < 2 || j.players > 6) {
+          return out(res, {err: 'Choose between 2 and 6 players.'}, 400);
+        }
         const code = newCode(), token = newToken();
         rooms[code] = {
           c: Object.create(null),
+          maxPlayers: j.players,
+          started: false,
           members: Object.assign(Object.create(null), {
             h: {token, name: 'Host', connected: false, announced: false, disconnectTimer: null}
           })
@@ -103,7 +108,8 @@ http.createServer((req, res) => {
         if (!validCode(j.code)) return out(res, {err: 'Invalid room code.'}, 400);
         const r = rooms[j.code];
         if (!r) return out(res, {err: 'Room not found. Check the code.'}, 404);
-        if (Object.keys(r.members).length >= 4) return out(res, {err: 'That room is full.'}, 409);
+        if (r.started) return out(res, {err: 'That game has already started.'}, 409);
+        if (Object.keys(r.members).length >= r.maxPlayers) return out(res, {err: 'That room is full.'}, 409);
         const id = 'g' + crypto.randomBytes(8).toString('hex'), token = newToken();
         const member = {token, name: cleanName(j.name), connected: false, announced: false, disconnectTimer: null};
         r.members[id] = member;
@@ -111,7 +117,20 @@ http.createServer((req, res) => {
           if (!member.connected && r.members[id] === member) delete r.members[id];
         }, 60000);
         if (typeof member.disconnectTimer.unref === 'function') member.disconnectTimer.unref();
-        return out(res, {id, token});
+        return out(res, {id, token, maxPlayers: r.maxPlayers, joined: Object.keys(r.members).length});
+      }
+      if (u.pathname === '/start') {
+        if (!validCode(j.code)) return out(res, {err: 'Invalid room code.'}, 400);
+        const r = rooms[j.code];
+        if (!r) return out(res, {err: 'Room not found. Check the code.'}, 404);
+        if (!getMember(r, 'h', j.token)) return out(res, {err: 'Unauthorized.'}, 401);
+        if (r.started) return out(res, {err: 'Game has already started.'}, 409);
+        const members = Object.values(r.members);
+        if (members.length !== r.maxPlayers || members.some(m => !m.connected)) {
+          return out(res, {err: 'Wait for every player to join.'}, 409);
+        }
+        r.started = true;
+        return out(res, {ok: 1});
       }
       if (u.pathname !== '/send') return out(res, {err: 'Bad request.'}, 400);
       if (!validCode(j.code)) return out(res, {err: 'Invalid room code.'}, 400);
@@ -123,7 +142,7 @@ http.createServer((req, res) => {
         return out(res, {err: 'Invalid message.'}, 400);
       }
       if (j.id === 'h') {
-        if (!['view', 'note'].includes(j.msg.t) || j.to === 'h' || !r.members[j.to]) {
+        if (!['view', 'note', 'lobby'].includes(j.msg.t) || j.to === 'h' || !r.members[j.to]) {
           return out(res, {err: 'Forbidden message.'}, 403);
         }
       } else if (j.to !== 'h' || j.msg.t !== 'act' || !validAction(j.msg.a, j.msg.x)) {
