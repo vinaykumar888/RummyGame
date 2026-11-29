@@ -80,11 +80,12 @@ button.alt{background:#2a6b53;color:#fff}
 
 <script>
 const $=s=>document.querySelector(s);
+const escHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SU='♠♥♦♣', RK=' A23456789'.split('').concat(['10','J','Q','K']);
 const names=['You','Bot Arjun','Bot Meera','Bot Ravi'];
 const LIMIT=200;
 function newGame(){total=[0,0,0,0];hist=[];round=0;newRound();}
-const scoreTable=v=>`<table class="st"><tr><th>Round</th>${v.names.map(n=>`<th>${n.replace('Bot ','')}</th>`).join('')}</tr>${v.hist.map((r,k)=>`<tr><td>${k+1}</td>${r.map(p=>`<td>${p}</td>`).join('')}</tr>`).join('')}<tr class="tt"><td>Total</td>${v.total.map(t=>`<td class="${t>=LIMIT?'out':t>=LIMIT*.75?'warn':''}">${t}</td>`).join('')}</tr></table><div class="help">The game ends when someone reaches ${LIMIT} points. Lowest total wins.</div>`;
+const scoreTable=v=>`<table class="st"><tr><th>Round</th>${v.names.map(n=>`<th>${escHtml(n.replace('Bot ',''))}</th>`).join('')}</tr>${v.hist.map((r,k)=>`<tr><td>${k+1}</td>${r.map(p=>`<td>${p}</td>`).join('')}</tr>`).join('')}<tr class="tt"><td>Total</td>${v.total.map(t=>`<td class="${t>=LIMIT?'out':t>=LIMIT*.75?'warn':''}">${t}</td>`).join('')}</tr></table><div class="help">The game ends when someone reaches ${LIMIT} points. Lowest total wins.</div>`;
 let G,round=0,total=[0,0,0,0],hist=[],sel=null,cache=new Map(),me=0,net=null,V=null,lastRound=-1;
 const seats=[null,null,null,null],defNames=names.slice(),isHuman=s=>s===0||!!seats[s],isHost=()=>!net||net.host;
 
@@ -237,7 +238,7 @@ function render(v){
   [1,2,3].forEach(k=>{
     const s=(v.me+k)%4,e=$('#b'+k);
     e.className='bot'+(v.turn===s&&!v.over?' act':'');
-    e.innerHTML=`<div class="av">${['🧑','🦊','🐯','🐼'][s]}</div><div><b>${v.names[s]}</b> · <small>${v.hands[s]} cards</small></div><div class="backs">${'<span></span>'.repeat(v.hands[s])}</div>`;
+    e.innerHTML=`<div class="av">${['🧑','🦊','🐯','🐼'][s]}</div><div><b>${escHtml(v.names[s])}</b> · <small>${v.hands[s]} cards</small></div><div class="backs">${'<span></span>'.repeat(v.hands[s])}</div>`;
   });
   const top=v.disc;
   $('#ctr').innerHTML=
@@ -256,8 +257,8 @@ function render(v){
   $('#sc').innerHTML=scoreTable(v);
   if(v.over){
     const r=v.res;
-    $('#resbox').innerHTML=`<h2 style="margin-top:0">${r.done?(r.champ===v.me?'🏆 You win the game!':'🏆 '+v.names[r.champ]+' wins the game!'):r.w===v.me?'🎉 You win this round!':'🏁 '+v.names[r.w]+' wins this round'}</h2>`+
-      r.rows.map(x=>`<div class="rr ${x.i===r.w?'win':''}"><b>${v.names[x.i]}</b> — +${x.pt} pts (total ${v.total[x.i]})<br><small>${x.cards}</small></div>`).join('')+
+    $('#resbox').innerHTML=`<h2 style="margin-top:0">${r.done?(r.champ===v.me?'🏆 You win the game!':'🏆 '+escHtml(v.names[r.champ])+' wins the game!'):r.w===v.me?'🎉 You win this round!':'🏁 '+escHtml(v.names[r.w])+' wins this round'}</h2>`+
+      r.rows.map(x=>`<div class="rr ${x.i===r.w?'win':''}"><b>${escHtml(v.names[x.i])}</b> — +${x.pt} pts (total ${v.total[x.i]})<br><small>${x.cards}</small></div>`).join('')+
       scoreTable(v)+(isHost()?`<div class="btns"><button id="nr">${r.done?'New game':'Next round'}</button></div>`:'<p>Waiting for the host…</p>');
     $('#res').hidden=false; if(isHost())$('#nr').onclick=r.done?newGame:newRound;
   }else $('#res').hidden=true;
@@ -266,7 +267,7 @@ function render(v){
 // ---------- networking (room codes) ----------
 const API_BASE=location.hostname==='vinaykumar888.github.io'?'https://rummy-game-server-v7qp.onrender.com':'';
 const apiUrl=p=>API_BASE+p;
-function send(to,msg){if(net)fetch(apiUrl('/send'),{method:'POST',body:JSON.stringify({code:net.code,id:net.id,to,msg})}).catch(()=>{});}
+function send(to,msg){if(net)fetch(apiUrl('/send'),{method:'POST',body:JSON.stringify({code:net.code,id:net.id,token:net.token,to,msg})}).catch(()=>{});}
 const post=(p,b)=>fetch(apiUrl(p),{method:'POST',body:JSON.stringify(b)}).then(r=>r.json());
 window.alert=t=>{$('#room').textContent=t;$('#msg').textContent=t;};
 const needServer=()=>{if(location.protocol==='file:'){alert('Room codes need the little server. In VS Code terminal run:  node server.js\nthen open http://localhost:3000');return true;}};
@@ -274,13 +275,13 @@ const needServer=()=>{if(location.protocol==='file:'){alert('Room codes need the
 async function hostRoom(){
   if(needServer()||(net&&net.host))return;
   const r=await post('/create',{}).catch(()=>null);
-  if(!r||!r.code){alert('Could not reach the room server. It may be starting up; wait a minute and try again.');return;}
-  net={code:r.code,id:'h',host:true};
-  new EventSource(apiUrl(`/events?code=${r.code}&id=h`)).onmessage=e=>{
+  if(!r||!r.code||!r.token){alert('Could not reach the room server. It may be starting up; wait a minute and try again.');return;}
+  net={code:r.code,id:'h',token:r.token,host:true};
+  new EventSource(apiUrl(`/events?code=${encodeURIComponent(r.code)}&id=h&token=${encodeURIComponent(r.token)}`)).onmessage=e=>{
     const m=JSON.parse(e.data);
     if(m.t==='join'){
       const s=[1,2,3].find(x=>!seats[x]);
-      if(!s)return send(m.from,{t:'full'});
+      if(!s)return send(m.from,{t:'note',text:'That room is full.'});
       seats[s]={id:m.from,name:m.name};names[s]=m.name;
       if(G.turn===s&&!G.over)G.phase='draw';
       push();
@@ -301,16 +302,17 @@ async function hostRoom(){
 async function joinRoom(code){
   if(needServer())return;
   code=(code||prompt('Enter room code')||'').trim().toUpperCase(); if(!code)return;
-  const name=prompt('Your name','Player')||'Player', id='g'+Math.random().toString(36).slice(2,8);
-  net={code,id,host:false}; G={wild:0};
-  const es=new EventSource(apiUrl(`/events?code=${code}&id=${id}`));
-  es.onerror=()=>{if(!V){alert('Room not found. Check the code.');setTimeout(()=>location.href=location.pathname,3500);}};
-  es.onopen=()=>post('/join',{code,id,name});
+  const name=prompt('Your name','Player'); if(name===null)return;
+  const joined=await post('/join',{code,name}).catch(()=>null);
+  if(!joined||!joined.id||!joined.token){alert(joined&&joined.err?joined.err:'Could not connect to the room server. Try again shortly.');return;}
+  const id=joined.id;
+  net={code,id,token:joined.token,host:false}; G={wild:0};
+  const es=new EventSource(apiUrl(`/events?code=${encodeURIComponent(code)}&id=${encodeURIComponent(id)}&token=${encodeURIComponent(joined.token)}`));
+  es.onerror=()=>{if(!V)alert('Could not connect to the room. Check the code and try again.');};
   es.onmessage=e=>{
     const m=JSON.parse(e.data);
     if(m.t==='view'){if(m.round!==lastRound){cache.clear();lastRound=m.round;sel=null;}G={wild:m.wild};render(m);$('#room').textContent='Connected to room '+code;}
     else if(m.t==='note')$('#msg').textContent=m.text;
-    else if(m.t==='full'){alert('That room is full.');setTimeout(()=>location.href=location.pathname,3500);}
     else if(m.t==='closed'){alert('The host closed the room.');setTimeout(()=>location.href=location.pathname,3500);}
   };
   $('#reset').hidden=true;$('#mk').hidden=true;$('#jn').hidden=true;$('#msg').textContent='Joining room…';
