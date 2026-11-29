@@ -264,7 +264,7 @@ function render(v){
 }
 
 // ---------- networking (room codes) ----------
-const API_BASE=location.hostname==='vinaykumar888.github.io'?'https://rummy-game-server.onrender.com':'';
+const API_BASE=location.hostname==='vinaykumar888.github.io'?'https://rummy-game-server-v7qp.onrender.com':'';
 const apiUrl=p=>API_BASE+p;
 function send(to,msg){if(net)fetch(apiUrl('/send'),{method:'POST',body:JSON.stringify({code:net.code,id:net.id,to,msg})}).catch(()=>{});}
 const post=(p,b)=>fetch(apiUrl(p),{method:'POST',body:JSON.stringify(b)}).then(r=>r.json());
