@@ -29,6 +29,9 @@ h3{margin:0 0 8px;font-size:15px;color:#f5c542}
 .red{color:#c4162a}
 .back{background:repeating-linear-gradient(45deg,#8b1e2d,#8b1e2d 6px,#a32a3b 6px,#a32a3b 12px);color:#fff}
 .sel{transform:translateY(-14px);outline:3px solid #f5c542}
+.card.new-draw{outline:3px solid #f5c542;box-shadow:0 0 0 5px #f5c54255,0 2px 6px #0008;z-index:2}
+.card.new-draw:not(.sel){transform:translateY(-7px)}
+.card.new-draw::before{content:'NEW';position:absolute;top:-9px;right:-5px;padding:1px 3px;border-radius:4px;background:#f5c542;color:#222;font-size:8px;font-weight:800}
 .wild::after{content:'W';position:absolute;top:2px;right:4px;font-size:10px;color:#b8860b}
 .lbl{font-size:12px;text-align:center;margin-top:4px}
 .grp{display:inline-flex;flex-wrap:wrap;max-width:100%;gap:3px;padding:4px;margin:2px 6px 2px 0;border-radius:8px;background:#0002}
@@ -80,7 +83,7 @@ button.alt{background:#2a6b53;color:#fff}
     <div class="mid"><div id="b1" class="bot"></div><div id="ctr"></div><div id="b3" class="bot"></div></div>
     <div class="extras"><div id="b4" class="bot" hidden></div><div id="b5" class="bot" hidden></div></div>
     <div id="me">
-      <div id="msg"></div><div id="info"></div>
+      <div id="msg" aria-live="polite"></div><div id="info"></div>
       <div id="hand"></div>
       <div class="btns">
         <button id="bd">Discard selected</button>
@@ -115,6 +118,7 @@ const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a
 const isJ=c=>c.r===0||c.r===G.wild;
 const pts=c=>isJ(c)?0:(c.r>10||c.r===1?10:c.r);
 const label=c=>c.r?RK[c.r]+SU[c.s]:'Joker';
+const drawnCardLabel=c=>c.r===0?'Joker':`${label(c)}${isJ(c)?' (Joker)':''}`;
 const resultCardLabel=c=>isJ(c)?'Joker':label(c);
 const sortH=h=>h.sort((a,b)=>a.s-b.s||a.r-b.r);
 
@@ -251,7 +255,7 @@ function newRound(){
   const hands=Array.from({length:playerCount},()=>[]);
   active.forEach(i=>{hands[i]=deck.splice(0,13);});
   let cut=deck.pop(); while(cut.r===0){deck.unshift(cut);cut=deck.pop();}
-  G={hands,stock:deck,disc:[deck.pop()],wild:cut.r,cut,turn:active[round%active.length],phase:'draw',over:false,last:'',dropped:Array(playerCount).fill(false),dropPts:Array(playerCount).fill(0),hasDrawn:Array(playerCount).fill(false),eliminated};
+  G={hands,stock:deck,disc:[deck.pop()],wild:cut.r,cut,turn:active[round%active.length],phase:'draw',over:false,last:'',dropped:Array(playerCount).fill(false),dropPts:Array(playerCount).fill(0),hasDrawn:Array(playerCount).fill(false),eliminated,drawnCard:null};
   G.hands.forEach(sortH);
   $('#res').hidden=true; round++;
   step();
@@ -263,12 +267,13 @@ function draw(i,src){
     if(!G.stock.length){const t=G.disc.pop();G.stock=shuffle(G.disc);G.disc=[t];}
     c=G.stock.pop();
   }else c=G.disc.pop();
-  G.hands[i].push(c); sortH(G.hands[i]); G.hasDrawn[i]=true; return c;
+  G.hands[i].push(c); sortH(G.hands[i]); G.hasDrawn[i]=true; G.drawnCard={seat:i,card:c,source:src}; return c;
 }
 
 function activeSeats(){return G.dropped.map((d,i)=>d||G.eliminated[i]?-1:i).filter(i=>i>=0);}
 function step(){
   if(G.over)return;
+  G.drawnCard=null;
   const active=activeSeats();
   if(active.length<=1)return endRound(active[0]);
   while(G.dropped[G.turn]||G.eliminated[G.turn])G.turn=(G.turn+1)%G.hands.length;
@@ -312,14 +317,14 @@ function act(s,a,x){
   }
   push();
 }
-function viewFor(s,wc){return{t:'view',me:s,round,hands:G.hands.map(h=>h.length),my:G.hands[s],disc:G.disc[G.disc.length-1]||null,stock:G.stock.length,wild:G.wild,cut:G.cut,turn:G.turn,phase:G.phase,names:names.map((n,i)=>i===s?'You':n),over:G.over,wc,total,hist,last:G.last,res:G.over?G.res:null,dropped:G.dropped,dropPts:G.dropPts,hasDrawn:G.hasDrawn,eliminated:G.eliminated};}
+function viewFor(s,wc){return{t:'view',me:s,round,hands:G.hands.map(h=>h.length),my:G.hands[s],disc:G.disc[G.disc.length-1]||null,stock:G.stock.length,wild:G.wild,cut:G.cut,turn:G.turn,phase:G.phase,names:names.map((n,i)=>i===s?'You':n),over:G.over,wc,total,hist,last:G.last,res:G.over?G.res:null,dropped:G.dropped,dropPts:G.dropPts,hasDrawn:G.hasDrawn,eliminated:G.eliminated,drawnCard:G.drawnCard&&G.drawnCard.seat===s?{card:G.drawnCard.card,source:G.drawnCard.source}:null};}
 function push(){
   const wc=[];
   render(viewFor(0,wc));
   seats.forEach((p,s)=>{if(s>0&&p)send(p.id,viewFor(s,wc));});
 }
 function endRound(w){
-  G.over=true;
+  G.over=true;G.drawnCard=null;
   const rows=G.hands.map((h,i)=>{
     const s=solve(h);
     const pt=G.eliminated[i]||i===w?0:G.dropped[i]?G.dropPts[i]:handPenalty(h,s);
@@ -365,7 +370,8 @@ function render(v){
     `<div>${top?cardH(top).replace('class="card','id="disc" class="card'):'<div class="card"></div>'}<div class="lbl">Discard</div></div>`+
     `<div>${cardH(v.cut)}<div class="lbl">Wild: all ${RK[v.wild]}s</div></div>`;
   const s=solve(v.my);
-  $('#hand').innerHTML=[...s.groups,s.rest].filter(g=>g.length).map(g=>`<div class="grp">${g.map(c=>cardH(c,c.id===sel?'sel':'')).join('')}</div>`).join('');
+  const drawn=v.drawnCard&&v.drawnCard.card;
+  $('#hand').innerHTML=[...s.groups,s.rest].filter(g=>g.length).map(g=>`<div class="grp">${g.map(c=>cardH(c,[c.id===sel?'sel':'',drawn&&drawn.id===c.id?'new-draw':''].filter(Boolean).join(' '))).join('')}</div>`).join('');
   const seqs=s.groups.filter(g=>meld(g).t==='seq');
   const ownOut=v.eliminated&&v.eliminated[v.me];
   const ownDropped=v.dropped&&v.dropped[v.me];
@@ -378,7 +384,8 @@ function render(v){
   $('#dropHint').textContent=midDrop?'After your first draw':'Before your first draw';
   $('#bdrop').hidden=!mine;
   $('#bdrop').disabled=!mine;
-  $('#msg').textContent=v.over?'Round over':ownOut?`You are out for the rest of the game. Watch the remaining players.`:ownDropped?'You dropped for this round. Watch the remaining players.':mine?((v.last?v.last+' — ':'')+(v.phase==='draw'?'Your turn: draw from the stock or discard pile.':'Select a card to discard (double-click), or Declare if your hand is complete.')):(v.last||`${v.names[v.turn]} is playing…`);
+  const drawNotice=drawn?`Added ${drawnCardLabel(drawn)} from the ${v.drawnCard.source==='stock'?'deck':'discard pile'} to your hand. Select a card to discard.`:'';
+  $('#msg').textContent=v.over?'Round over':ownOut?`You are out for the rest of the game. Watch the remaining players.`:ownDropped?'You dropped for this round. Watch the remaining players.':mine?(drawNotice||(v.last?v.last+' — ':'')+(v.phase==='draw'?'Your turn: draw from the stock or discard pile.':'Select a card to discard (double-click), or Declare if your hand is complete.')):(v.last||`${v.names[v.turn]} is playing…`);
 
   $('#sc').innerHTML=scoreTable(v);
   if(v.over){
