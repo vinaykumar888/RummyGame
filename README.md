@@ -1,6 +1,6 @@
 # Rummy Game
 
-Indian Rummy (13 cards) on a card table. Play solo against 3 bots, or create a human-only room for 2–6 players. Room games start once every selected seat is filled. Game runs to 200 points, with a score sheet for every round.
+Indian Rummy (13 cards) on a card table. Play solo against 3 bots, or create a human-only room for 2–6 players. Room games start once every selected seat is filled. Players are eliminated when they reach 200 points; the last remaining player wins.
 
 ## Run locally
     node server.js
@@ -23,4 +23,4 @@ The free Render service may sleep when idle; its first request can take about a 
 On your turn, choose **Early drop · +20** before drawing your first card, or **Mid-round drop · +40** after your first draw. A dropped player sits out the rest of that round; the other players continue, and the drop penalty is recorded in the round results.
 
 ## Hand scoring
-A hand must contain a pure sequence and a second sequence to score only unmatched cards. If either sequence is missing, the full hand is scored (up to 80 points). Printed jokers and wild-rank cards count as zero and are shown as **Joker** in the round results.
+With a pure sequence and a second sequence, only unmatched cards are scored. With exactly one pure sequence, its cards are excluded and all other non-joker cards are scored. With no pure sequence, the full hand is scored. Printed jokers and wild-rank cards always count as zero; hand penalties are capped at 80 points, and jokers are shown as **Joker** in the round results.
