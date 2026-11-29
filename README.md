@@ -18,3 +18,6 @@ The GitHub Actions workflow publishes the game to GitHub Pages at https://vinayk
 Create a Render web service from this repository at https://dashboard.render.com/blueprint/new?repo=https://github.com/vinaykumar888/RummyGame. The `render.yaml` configures the Node server and enables requests from the GitHub Pages site. Once Render finishes deploying, select 2–6 human players when creating a room; games wait until all seats are filled and do not add bots.
 
 The free Render service may sleep when idle; its first request can take about a minute to wake it up.
+
+## Dropping from a round
+On your turn, choose **Early drop · +20** before drawing your first card, or **Mid-round drop · +40** after your first draw. A dropped player sits out the rest of that round; the other players continue, and the drop penalty is recorded in the round results.

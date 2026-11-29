@@ -31,7 +31,7 @@ h3{margin:0 0 8px;font-size:15px;color:#f5c542}
 .sel{transform:translateY(-14px);outline:3px solid #f5c542}
 .wild::after{content:'W';position:absolute;top:2px;right:4px;font-size:10px;color:#b8860b}
 .lbl{font-size:12px;text-align:center;margin-top:4px}
-.grp{display:inline-flex;gap:3px;padding:4px;margin:2px 6px 2px 0;border-radius:8px;background:#0002}
+.grp{display:inline-flex;flex-wrap:wrap;max-width:100%;gap:3px;padding:4px;margin:2px 6px 2px 0;border-radius:8px;background:#0002}
 #hand{display:flex;flex-wrap:wrap;padding-top:16px;min-height:110px}
 #msg{font-weight:600;margin-bottom:2px}
 #info{font-size:13px;opacity:.9}
@@ -39,6 +39,9 @@ h3{margin:0 0 8px;font-size:15px;color:#f5c542}
 button{background:#f5c542;color:#222;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer}
 button:disabled{opacity:.4;cursor:not-allowed}
 button.alt{background:#2a6b53;color:#fff}
+#bdrop{display:block;width:min(100%,220px);margin:7px auto 0;background:#762c38;color:#fff;border:1px solid #d87c85;padding:8px 12px}
+#bdrop span,#bdrop small{display:block}
+#bdrop small{font-size:11px;font-weight:500;margin-top:1px;opacity:.85}
 .wrow{display:grid;grid-template-columns:78px 1fr 40px;gap:6px;align-items:center;margin:7px 0;font-size:13px}
 .bar{height:14px;background:#0006;border-radius:8px;overflow:hidden}
 .bar div{height:100%;width:25%;background:linear-gradient(90deg,#3ddc97,#f5c542);transition:width .6s}
@@ -51,6 +54,8 @@ button.alt{background:#2a6b53;color:#fff}
 #res>div{background:#0b3326;border:2px solid #f5c542;border-radius:16px;padding:18px;max-width:560px;width:100%;max-height:90vh;overflow:auto}
 .rr{padding:8px 0;border-bottom:1px solid #fff2;font-size:13px}
 .rr.win{color:#3ddc97;font-weight:700}
+.bot.dropped{opacity:.65}
+.drop-badge{font-size:11px;color:#ffb6bc;font-weight:700}
 @media(max-width:820px){#app{grid-template-columns:1fr}main{border-radius:50px;padding:14px;border-width:10px}.mid{grid-template-columns:auto 1fr auto}.mid .bot{padding:6px}.card{width:46px;height:68px}.card b{font-size:18px}.card i{font-size:20px}}
 .extras{display:flex;justify-content:center;gap:12px}
 .player-picker{border:1px solid #2a6b53;border-radius:12px;background:#082a20;padding:9px 10px 10px;margin:0 0 10px;min-width:0}
@@ -78,6 +83,7 @@ button.alt{background:#2a6b53;color:#fff}
         <button id="bd">Discard selected</button>
         <button id="bdec">Declare ✔</button>
       </div>
+      <button id="bdrop" type="button"><span id="dropCost">Early drop · +20</span><small id="dropHint">Before your first draw</small></button>
     </div>
   </main>
   <aside>
@@ -173,7 +179,7 @@ function newRound(){
   deck.push({id:id++,r:0,s:4},{id:id++,r:0,s:4}); shuffle(deck);
   const hands=Array.from({length:playerCount},()=>deck.splice(0,13));
   let cut=deck.pop(); while(cut.r===0){deck.unshift(cut);cut=deck.pop();}
-  G={hands,stock:deck,disc:[deck.pop()],wild:cut.r,cut,turn:round%playerCount,phase:'draw',over:false,last:''};
+  G={hands,stock:deck,disc:[deck.pop()],wild:cut.r,cut,turn:round%playerCount,phase:'draw',over:false,last:'',dropped:Array(playerCount).fill(false),dropPts:Array(playerCount).fill(0),hasDrawn:Array(playerCount).fill(false)};
   G.hands.forEach(sortH);
   $('#res').hidden=true; round++;
   step();
@@ -185,12 +191,17 @@ function draw(i,src){
     if(!G.stock.length){const t=G.disc.pop();G.stock=shuffle(G.disc);G.disc=[t];}
     c=G.stock.pop();
   }else c=G.disc.pop();
-  G.hands[i].push(c); sortH(G.hands[i]); return c;
+  G.hands[i].push(c); sortH(G.hands[i]); G.hasDrawn[i]=true; return c;
 }
 
+function activeSeats(){return G.dropped.map((d,i)=>d?-1:i).filter(i=>i>=0);}
 function step(){
-  push(); if(G.over)return;
-  if(isHuman(G.turn)){G.phase='draw';push();return;}
+  if(G.over)return;
+  const active=activeSeats();
+  if(active.length<=1)return endRound(active[0]);
+  while(G.dropped[G.turn])G.turn=(G.turn+1)%G.hands.length;
+  G.phase='draw';push();
+  if(isHuman(G.turn))return;
   setTimeout(()=>botPlay(G.turn),1000);
 }
 
@@ -208,6 +219,13 @@ function botPlay(i){if((net&&!net.host)||G.over||G.turn!==i||isHuman(i))return;
 function note(s,t){if(s===0)$('#msg').textContent=t;else send(seats[s].id,{t:'note',text:t});}
 function act(s,a,x){
   if(G.over||G.turn!==s)return;
+  if(a==='drop'&&(G.phase==='draw'||G.phase==='disc')){
+    const points=G.hasDrawn[s]?40:20;
+    G.dropped[s]=true;G.dropPts[s]=points;
+    G.last=`${names[s]} took a ${points===20?'early':'mid-round'} drop (+${points} points)`;
+    G.turn=(s+1)%G.hands.length;G.phase='draw';
+    return step();
+  }
   const h=G.hands[s];
   if(a==='draw'&&G.phase==='draw'){
     if(x==='disc'&&!G.disc.length)return;
@@ -222,7 +240,7 @@ function act(s,a,x){
   }
   push();
 }
-function viewFor(s,wc){return{t:'view',me:s,round,hands:G.hands.map(h=>h.length),my:G.hands[s],disc:G.disc[G.disc.length-1]||null,stock:G.stock.length,wild:G.wild,cut:G.cut,turn:G.turn,phase:G.phase,names:names.map((n,i)=>i===s?'You':n),over:G.over,wc,total,hist,last:G.last,res:G.over?G.res:null};}
+function viewFor(s,wc){return{t:'view',me:s,round,hands:G.hands.map(h=>h.length),my:G.hands[s],disc:G.disc[G.disc.length-1]||null,stock:G.stock.length,wild:G.wild,cut:G.cut,turn:G.turn,phase:G.phase,names:names.map((n,i)=>i===s?'You':n),over:G.over,wc,total,hist,last:G.last,res:G.over?G.res:null,dropped:G.dropped,dropPts:G.dropPts,hasDrawn:G.hasDrawn};}
 function push(){
   const wc=[];
   render(viewFor(0,wc));
@@ -230,7 +248,7 @@ function push(){
 }
 function endRound(w){
   G.over=true;
-  const rows=G.hands.map((h,i)=>{const s=solve(h),pt=i===w?0:Math.min(80,s.hasPure?s.dw:s.total);total[i]+=pt;return{i,pt,cards:h.map(label).join(' ')};});
+  const rows=G.hands.map((h,i)=>{const s=solve(h),pt=i===w?0:G.dropped[i]?G.dropPts[i]:Math.min(80,s.hasPure?s.dw:s.total);total[i]+=pt;return{i,pt,cards:h.map(label).join(' '),dropLabel:G.dropped[i]?(pt===20?'Early drop · before first draw':'Mid-round drop · after drawing'):''};});
   hist.push(rows.map(r=>r.pt));const done=total.some(t=>t>=LIMIT);G.res={w,rows,done,champ:done?total.indexOf(Math.min(...total)):-1};push();
 }
 function cardH(c,extra=''){
@@ -253,8 +271,9 @@ function render(v){
     e.hidden=k>=v.names.length;
     if(e.hidden){e.innerHTML='';continue;}
     const s=(v.me+k)%v.names.length;
-    e.className='bot'+(v.turn===s&&!v.over?' act':'');
-    e.innerHTML=`<div class="av">${['🧑','🦊','🐯','🐼','🐸','🦁'][s]}</div><div><b>${escHtml(v.names[s])}</b> · <small>${v.hands[s]} cards</small></div><div class="backs">${'<span></span>'.repeat(v.hands[s])}</div>`;
+    const dropped=v.dropped&&v.dropped[s];
+    e.className='bot'+(v.turn===s&&!v.over&&!dropped?' act':'')+(dropped?' dropped':'');
+    e.innerHTML=`<div class="av">${['🧑','🦊','🐯','🐼','🐸','🦁'][s]}</div><div><b>${escHtml(v.names[s])}</b> · <small>${dropped?'dropped':`${v.hands[s]} cards`}</small></div>${dropped?`<div class="drop-badge">Dropped · +${v.dropPts[s]} pts</div>`:`<div class="backs">${'<span></span>'.repeat(v.hands[s])}</div>`}`;
   }
   const top=v.disc;
   $('#ctr').innerHTML=
@@ -264,17 +283,23 @@ function render(v){
   const s=solve(v.my);
   $('#hand').innerHTML=[...s.groups,s.rest].filter(g=>g.length).map(g=>`<div class="grp">${g.map(c=>cardH(c,c.id===sel?'sel':'')).join('')}</div>`).join('');
   const seqs=s.groups.filter(g=>meld(g).t==='seq');
-  $('#info').textContent=`Pure sequence ${seqs.some(g=>meld(g).pure)?'✔':'✘'} · 2nd sequence ${seqs.length>=2?'✔':'✘'} · deadwood points: ${s.dw}`;
-  const mine=v.turn===v.me&&!v.over;
+  const ownDropped=v.dropped&&v.dropped[v.me];
+  $('#info').textContent=ownDropped?`You dropped · +${v.dropPts[v.me]} points this round`:`Pure sequence ${seqs.some(g=>meld(g).pure)?'✔':'✘'} · 2nd sequence ${seqs.length>=2?'✔':'✘'} · deadwood points: ${s.dw}`;
+  const mine=v.turn===v.me&&!v.over&&!ownDropped;
   $('#bd').disabled=!(mine&&v.phase==='disc'&&sel!==null);
   $('#bdec').disabled=!(mine&&v.phase==='disc');
-  $('#msg').textContent=v.over?'Round over':mine?((v.last?v.last+' — ':'')+(v.phase==='draw'?'Your turn: draw from the stock or discard pile.':'Select a card to discard (double-click), or Declare if your hand is complete.')):(v.last||`${v.names[v.turn]} is playing…`);
+  const midDrop=mine&&v.hasDrawn[v.me];
+  $('#dropCost').textContent=midDrop?'Mid-round drop · +40':'Early drop · +20';
+  $('#dropHint').textContent=midDrop?'After your first draw':'Before your first draw';
+  $('#bdrop').hidden=false;
+  $('#bdrop').disabled=!mine;
+  $('#msg').textContent=v.over?'Round over':ownDropped?'You dropped for this round. Watch the remaining players.':mine?((v.last?v.last+' — ':'')+(v.phase==='draw'?'Your turn: draw from the stock or discard pile.':'Select a card to discard (double-click), or Declare if your hand is complete.')):(v.last||`${v.names[v.turn]} is playing…`);
 
   $('#sc').innerHTML=scoreTable(v);
   if(v.over){
     const r=v.res;
     $('#resbox').innerHTML=`<h2 style="margin-top:0">${r.done?(r.champ===v.me?'🏆 You win the game!':'🏆 '+escHtml(v.names[r.champ])+' wins the game!'):r.w===v.me?'🎉 You win this round!':'🏁 '+escHtml(v.names[r.w])+' wins this round'}</h2>`+
-      r.rows.map(x=>`<div class="rr ${x.i===r.w?'win':''}"><b>${escHtml(v.names[x.i])}</b> — +${x.pt} pts (total ${v.total[x.i]})<br><small>${x.cards}</small></div>`).join('')+
+      r.rows.map(x=>`<div class="rr ${x.i===r.w?'win':''}"><b>${escHtml(v.names[x.i])}</b> — +${x.pt} pts (total ${v.total[x.i]})<br><small>${x.dropLabel?escHtml(x.dropLabel):x.cards}</small></div>`).join('')+
       scoreTable(v)+(isHost()?`<div class="btns"><button id="nr">${r.done?'New game':'Next round'}</button></div>`:'<p>Waiting for the host…</p>');
     $('#res').hidden=false; if(isHost())$('#nr').onclick=r.done?newGame:newRound;
   }else $('#res').hidden=true;
@@ -331,7 +356,7 @@ async function hostRoom(){
 function showLobby(){
   for(let k=1;k<=5;k++){const e=$('#b'+k);e.hidden=true;e.innerHTML='';}
   $('#ctr').innerHTML='';$('#hand').innerHTML='';$('#info').textContent='';$('#sc').innerHTML='';
-  $('#res').hidden=true;$('#bd').disabled=true;$('#bdec').disabled=true;
+  $('#res').hidden=true;$('#bd').disabled=true;$('#bdec').disabled=true;$('#bdrop').disabled=true;$('#bdrop').hidden=true;
   $('#msg').textContent='Waiting for players…';
 }
 
@@ -383,14 +408,19 @@ $('#ctr').addEventListener('click',e=>{
   else if(e.target.closest('#disc'))doAct('draw','disc');
 });
 $('#hand').addEventListener('click',e=>{
-  const c=e.target.closest('.card'); if(!c||!V||V.over)return;
+  const c=e.target.closest('.card'); if(!c||!V||V.over||(V.dropped&&V.dropped[V.me]))return;
   sel=sel===+c.dataset.id?null:+c.dataset.id; render(V);
 });
 $('#hand').addEventListener('dblclick',e=>{
-  const c=e.target.closest('.card'); if(c&&V.turn===V.me&&V.phase==='disc')doAct('disc',+c.dataset.id);
+  const c=e.target.closest('.card'); if(c&&V.turn===V.me&&V.phase==='disc'&&!(V.dropped&&V.dropped[V.me]))doAct('disc',+c.dataset.id);
 });
 $('#bd').onclick=()=>{if(sel!==null)doAct('disc',sel);};
 $('#bdec').onclick=()=>{if(sel===null){$('#msg').textContent='Select the card to discard first, then press Declare.';return;}doAct('dec',sel);};
+$('#bdrop').onclick=()=>{
+  if(!V||V.turn!==V.me||V.over||(V.dropped&&V.dropped[V.me]))return;
+  const mid=V.hasDrawn[V.me],points=mid?40:20;
+  if(confirm(`Drop ${mid?'after drawing':'before your first draw'}? You will leave this round and receive ${points} points. Continue?`))doAct('drop',null);
+};
 $('#reset').onclick=()=>{if(isHost())newGame();};
 $('#mk').onclick=hostRoom;$('#jn').onclick=()=>joinRoom();
 const q=new URLSearchParams(location.search).get('room');

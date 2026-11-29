@@ -25,9 +25,11 @@ const announceGuest = (r, id) => {
     emit(r, 'h', {t: 'join', from: id, name: member.name});
   }
 };
-const validAction = (a, x) => a === 'draw'
-  ? x === 'stock' || x === 'disc'
-  : (a === 'disc' || a === 'dec') && Number.isSafeInteger(x);
+const validAction = (a, x) => {
+  if (a === 'draw') return x === 'stock' || x === 'disc';
+  if (a === 'drop') return x === null;
+  return (a === 'disc' || a === 'dec') && Number.isSafeInteger(x);
+};
 
 http.createServer((req, res) => {
   const origin = req.headers.origin;
