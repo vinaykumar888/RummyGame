@@ -11,5 +11,8 @@ No `npm install` is needed (zero dependencies).
 ## Solo only
 Open `rummy.html` directly in a browser. Room codes need `node server.js`.
 
-## Deploy
-Room codes need a Node host (GitHub Pages is static and cannot run `server.js`). Render, Railway or Fly.io all work: build command none, start command `node server.js`. The server reads the `PORT` environment variable.
+## Public site
+The GitHub Actions workflow publishes the solo game to GitHub Pages at https://vinaykumar888.github.io/RummyGame/. Room codes need a Node host because GitHub Pages is static and cannot run `server.js`.
+
+## Host multiplayer
+Render, Railway or Fly.io all work: build command none, start command `node server.js`. The server reads the `PORT` environment variable.
