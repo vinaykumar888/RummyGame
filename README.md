@@ -12,7 +12,9 @@ No `npm install` is needed (zero dependencies).
 Open `rummy.html` directly in a browser. Room codes need `node server.js`.
 
 ## Public site
-The GitHub Actions workflow publishes the solo game to GitHub Pages at https://vinaykumar888.github.io/RummyGame/. Room codes need a Node host because GitHub Pages is static and cannot run `server.js`.
+The GitHub Actions workflow publishes the game to GitHub Pages at https://vinaykumar888.github.io/RummyGame/.
 
-## Host multiplayer
-Render, Railway or Fly.io all work: build command none, start command `node server.js`. The server reads the `PORT` environment variable.
+## Multiplayer rooms
+Create a Render web service from this repository at https://dashboard.render.com/blueprint/new?repo=https://github.com/vinaykumar888/RummyGame. The `render.yaml` configures the Node server and enables requests from the GitHub Pages site. Once Render finishes deploying, room codes work from the same public game link.
+
+The free Render service may sleep when idle; its first request can take about a minute to wake it up.

@@ -264,17 +264,19 @@ function render(v){
 }
 
 // ---------- networking (room codes) ----------
-function send(to,msg){if(net)fetch('/send',{method:'POST',body:JSON.stringify({code:net.code,id:net.id,to,msg})}).catch(()=>{});}
-const post=(p,b)=>fetch(p,{method:'POST',body:JSON.stringify(b)}).then(r=>r.json());
+const API_BASE=location.hostname==='vinaykumar888.github.io'?'https://rummy-game-server.onrender.com':'';
+const apiUrl=p=>API_BASE+p;
+function send(to,msg){if(net)fetch(apiUrl('/send'),{method:'POST',body:JSON.stringify({code:net.code,id:net.id,to,msg})}).catch(()=>{});}
+const post=(p,b)=>fetch(apiUrl(p),{method:'POST',body:JSON.stringify(b)}).then(r=>r.json());
 window.alert=t=>{$('#room').textContent=t;$('#msg').textContent=t;};
 const needServer=()=>{if(location.protocol==='file:'){alert('Room codes need the little server. In VS Code terminal run:  node server.js\nthen open http://localhost:3000');return true;}};
 
 async function hostRoom(){
   if(needServer()||(net&&net.host))return;
   const r=await post('/create',{}).catch(()=>null);
-  if(!r||!r.code){alert('Room server not found. Room codes only work when you run "node server.js" and open the game from it.');return;}
+  if(!r||!r.code){alert('Could not reach the room server. It may be starting up; wait a minute and try again.');return;}
   net={code:r.code,id:'h',host:true};
-  new EventSource(`/events?code=${r.code}&id=h`).onmessage=e=>{
+  new EventSource(apiUrl(`/events?code=${r.code}&id=h`)).onmessage=e=>{
     const m=JSON.parse(e.data);
     if(m.t==='join'){
       const s=[1,2,3].find(x=>!seats[x]);
@@ -291,7 +293,8 @@ async function hostRoom(){
       const s=seats.findIndex(p=>p&&p.id===m.from); if(s>0)act(s,m.a,m.x);
     }
   };
-  $('#room').innerHTML=`Room code<br><b style="font-size:26px;letter-spacing:4px;color:#f5c542">${r.code}</b><br>Friends open the <b>Wi‑Fi address printed in your terminal</b> (e.g. http://192.168.x.x:3000), press <b>Join room</b> and enter this code. Up to 3 friends take over the bot seats.`;
+  const shareTarget=API_BASE?'this same game link':'the Wi‑Fi address printed in your terminal (e.g. http://192.168.x.x:3000)';
+  $('#room').innerHTML=`Room code<br><b style="font-size:26px;letter-spacing:4px;color:#f5c542">${r.code}</b><br>Friends open <b>${shareTarget}</b>, press <b>Join room</b> and enter this code. Up to 3 friends take over the bot seats.`;
   $('#mk').disabled=true;
 }
 
@@ -300,7 +303,7 @@ async function joinRoom(code){
   code=(code||prompt('Enter room code')||'').trim().toUpperCase(); if(!code)return;
   const name=prompt('Your name','Player')||'Player', id='g'+Math.random().toString(36).slice(2,8);
   net={code,id,host:false}; G={wild:0};
-  const es=new EventSource(`/events?code=${code}&id=${id}`);
+  const es=new EventSource(apiUrl(`/events?code=${code}&id=${id}`));
   es.onerror=()=>{if(!V){alert('Room not found. Check the code.');setTimeout(()=>location.href=location.pathname,3500);}};
   es.onopen=()=>post('/join',{code,id,name});
   es.onmessage=e=>{

@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: rummy-game-server
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: ALLOWED_ORIGINS
+        value: https://vinaykumar888.github.io

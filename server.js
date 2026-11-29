@@ -1,6 +1,7 @@
 // Run:  node server.js   (no npm install needed)
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
-const PORT = process.env.PORT || 3000, rooms = {};
+const PORT = process.env.PORT || 3000, rooms = Object.create(null);
+const allowedOrigins = new Set((process.env.ALLOWED_ORIGINS || 'https://vinaykumar888.github.io').split(',').map(s => s.trim()).filter(Boolean));
 const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => { let c; do { c = Array.from({length: 5}, () => A[Math.random() * A.length | 0]).join(''); } while (rooms[c]); return c; };
 const out = (res, o, s = 200) => { res.writeHead(s, {'Content-Type': 'application/json'}); res.end(JSON.stringify(o)); };
@@ -8,7 +9,15 @@ const emit = (r, to, m) => (to === '*' ? Object.keys(r.c).filter(k => k !== 'h')
   .forEach(k => r.c[k] && r.c[k].write('data: ' + JSON.stringify(m) + '\n\n'));
 
 http.createServer((req, res) => {
+  const origin = req.headers.origin;
+  if (origin && allowedOrigins.has(origin)) res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Vary', 'Origin');
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {'Access-Control-Allow-Methods': 'GET,POST,OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type'});
+    return res.end();
+  }
   const u = new URL(req.url, 'http://x');
+  if (req.method === 'GET' && u.pathname === '/healthz') { res.writeHead(204); return res.end(); }
   if (req.method === 'GET' && u.pathname === '/events') {
     const rc = u.searchParams.get('code'), id = u.searchParams.get('id'), r = rooms[rc];
     if (!r) { res.writeHead(404); return res.end(); }
